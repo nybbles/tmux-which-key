@@ -236,7 +236,8 @@ class Config(object):
         position: dict,
         custom_variables: List[dict],
         macros: List[dict],
-        items: List[dict]
+        items: List[dict],
+        back_navigation: Optional[dict] = None,
     ) -> None:
         # Aliases must start at 200 or greater because the tmux manpage examples
         # start at 100, so we assume 100-199 may already be in use.
@@ -273,11 +274,18 @@ class Config(object):
                        for i, m in enumerate(macros)]
 
         self.macro_names = set([m.name for m in self.macros])
+
+        back_defaults = {'enabled': True, 'key': 'BSpace', 'label': '← Back'}
+        if back_navigation is not None:
+            back_defaults.update(back_navigation)
+        self.back_navigation = back_defaults
+
         self.menu_ids = set()
         self.menus = []
         self.register_menu('root', 'root', items)
 
-    def register_menu(self, name: str, id: str, items: List[dict]):
+    def register_menu(self, name: str, id: str, items: List[dict],
+                       parent_id: Optional[str] = None):
         menu = Menu(name, id, items=[])
         assert menu.id not in self.menu_ids, 'a menu was already registered with ID: {}'.format(
             menu.id)
@@ -288,7 +296,8 @@ class Config(object):
             item = MenuItem(parent_menu_id=id, **item)
             if item.menu:
                 assert item.name
-                self.register_menu(item.name, item.menu_id, item.menu)
+                self.register_menu(item.name, item.menu_id, item.menu,
+                                   parent_id=id)
             elif item.macro:
                 assert item.macro in self.macro_names, 'item {} has unknown macro: {}'.format(
                     item.name, item.macro)
@@ -299,6 +308,17 @@ class Config(object):
             mapped_keys.add(item.key)
 
             menu.items.append(item)
+
+        if parent_id is not None and self.back_navigation['enabled']:
+            back_item = MenuItem(
+                parent_menu_id=id,
+                name=self.back_navigation['label'],
+                key=self.back_navigation['key'],
+                command='show-wk-menu #{{@wk_menu_{}}}'.format(parent_id),
+            )
+            back_separator = MenuItem(separator=True)
+            menu.items.insert(0, back_separator)
+            menu.items.insert(0, back_item)
 
         self.menus.append(menu)
         return menu
